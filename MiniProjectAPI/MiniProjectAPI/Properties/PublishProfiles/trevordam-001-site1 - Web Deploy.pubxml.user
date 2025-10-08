@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+This file is used by the publish/package process of your Web project. You can customize the behavior of this process
+by editing this MSBuild file. In order to learn more about this please visit https://go.microsoft.com/fwlink/?LinkID=208121. 
+-->
+<Project>
+  <PropertyGroup>
+    <TimeStampOfAssociatedLegacyPublishXmlFile />
+    <EncryptedPassword />
+    <History>False|2025-10-05T10:27:56.5313724Z||;True|2025-10-04T19:07:44.0022153+02:00||;False|2025-10-04T19:06:30.6228959+02:00||;True|2025-10-04T17:57:58.4118172+02:00||;True|2025-10-04T17:33:22.1554626+02:00||;False|2025-10-04T17:30:03.7213920+02:00||;False|2025-10-04T17:29:32.9632555+02:00||;</History>
+    <LastFailureDetails />
+  </PropertyGroup>
+  <ItemGroup>
+    <DestinationConnectionStrings Include="Default">
+      <Value>Server=MYSQL6008.site4now.net%3bDatabase=db_abe0e1_dbarthu%3bUid=abe0e1_dbarthu%3bPwd=St1n3Tr3v0r</Value>
+    </DestinationConnectionStrings>
+  </ItemGroup>
+</Project>
