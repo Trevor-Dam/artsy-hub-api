@@ -23,52 +23,10 @@ namespace ArtsyHubAPI.Controllers
         private readonly ProjectDataContext _context = context;
 
         [HttpPost]
+        [Consumes("application/json")]
         public IActionResult CreateBooking([FromBody] BookingSchema bookingDetails)
         {
-            dynamic bookings = (from b in _context.Bookings
-                                join e in _context.Exhibitions
-                                on b.ExibitionId equals e.Id
-                                select new
-                                {
-                                    Bookings = b,
-                                    Exhibitions = e
-                                }).DefaultIfEmpty();
-            int totalBookings = 0;
-            bool isFull = false;
-            int totalCapacity = 0;
-            Booking newBooking = null;
-            if (bookings != null)
-            {
-                foreach (var booking in bookings)
-                {
-                    totalBookings += booking.Bookings.NoOfTickets;
-                    totalCapacity = booking.Exhibitions.AvailableCapacity;
-                }
-                int proposedBooking = totalBookings + bookingDetails.NoOfGuests;
-                isFull = (proposedBooking > totalCapacity);
-                if (isFull)
-                {
-                    return new JsonResult("Exhibition is now full")
-                    {
-                        ContentType = "application/json",
-                        StatusCode = 400
-                    };
-                }
-                else
-                {
-                    newBooking = new Booking
-                    {
-                        UserId = bookingDetails.UserId,
-                        NoOfTickets = bookingDetails.NoOfGuests,
-                        ExibitionId = bookingDetails.ExhibitionId,
-                        IsConfirmed = false,
-                        IsDeleted = false
-                    };
-                }
-            }
-            else
-            {
-                newBooking = new Booking
+                var newBooking = new Booking
                 {
                     UserId = bookingDetails.UserId,
                     NoOfTickets = bookingDetails.NoOfGuests,
@@ -76,20 +34,7 @@ namespace ArtsyHubAPI.Controllers
                     IsConfirmed = false,
                     IsDeleted = false
                 };
-            }
-
-            if (newBooking != null)
-            {
                 _context.Bookings.Add(newBooking);
-            }
-            else
-            {
-                return new JsonResult("Booking is empty")
-                {
-                    ContentType = "application/json",
-                    StatusCode = 409
-                };
-            }
 
             try
             {
@@ -97,7 +42,7 @@ namespace ArtsyHubAPI.Controllers
                 return new JsonResult(newBooking)
                 {
                     ContentType = "application/json",
-                    StatusCode = 200
+                    StatusCode = 201
                 };
             }
             catch (Exception ex)
@@ -115,96 +60,124 @@ namespace ArtsyHubAPI.Controllers
         public IActionResult GetBookings()
         {
             List<BookingData> bookings = [];
-            dynamic existingBookings = (from b in _context.Bookings
-                                        join e in _context.Exhibitions
-                                        on b.ExibitionId equals e.Id
-                                        join u in _context.Users
-                                        on b.UserId equals u.Id
-                                        where u.Role.Equals("Visitor")
-                                        && e.StartDateTime >= DateTime.Today
-                                        && e.EndDateTime <= DateTime.Now
-                                        select new
-                                        {
-                                            Bookings = b,
-                                            Exhibitions = e,
-                                            Visitors = u,
-                                        }).DefaultIfEmpty();
+            try { 
+            dynamic existingBookings = _context.Bookings
+                .Join(_context.Exhibitions,
+                      b => b.ExibitionId,
+                      e => e.Id,
+                      (b, e) => new { Bookings = b, Exhibitions = e })
+                .Join(_context.Users,
+                      be => be.Bookings.UserId,
+                      u => u.Id,
+                      (be, u) => new { be.Bookings, be.Exhibitions, Visitors = u })
+                .Where(x => x.Visitors.Role.Equals("Visitor"))
+                .DefaultIfEmpty();
 
-            if (existingBookings == null)
+                if (existingBookings == null)
+                {
+                    return new JsonResult("No bookings found")
+                    {
+                        ContentType = "application/json",
+                        StatusCode = 400
+                    };
+                }
+                else
+                {
+                    foreach (var data in existingBookings)
+                    {
+                        var exhibitions = new ExhibitionData
+                        {
+                            Id = data.Exhibitions.Id,
+                            Name = data.Exhibitions.Name,
+                            Category = data.Exhibitions.Category,
+                            StartDateTime = data.Exhibitions.StartDateTime,
+                            EndDateTime = data.Exhibitions.EndDateTime,
+                        };
+                        var singleBookingData = new BookingData
+                        {
+                            Id = data.Bookings.Id,
+                            Exhibition = exhibitions,
+                            UserId = data.Visitors.Id,
+                            UserName = data.Visitors.Name,
+                            UserSurname = data.Visitors.Surname,
+                            UserEmail = data.Visitors.Email,
+                            NumGuests = data.Visitors.NumGuests,
+                        };
+                        bookings.Add(singleBookingData);
+                    }
+                    return new JsonResult(bookings)
+                    {
+                        ContentType = "application/json",
+                        StatusCode = 200
+                    };
+                }
+            }
+            catch (Exception ex)
             {
-                return new JsonResult("No bookings found")
+                Console.WriteLine(ex.GetBaseException().Message);
+                return new JsonResult("Could not retrieve bookings")
                 {
                     ContentType = "application/json",
                     StatusCode = 400
                 };
             }
-            foreach (var data in existingBookings)
-            {
-                var exhibitions = new ExhibitionData
-                {
-                    Id = data.Exhibitions.Id,
-                    Name = data.Exhibitions.Name,
-                    Category = data.Exhibitions.Category,
-                    StartDateTime = data.Exhibitions.StartDateTime,
-                    EndDateTime = data.Exhibitions.EndDateTime,
-                };
-                var singleBookingData = new BookingData
-                {
-                    Id = data.Bookings.Id,
-                    Exhibition = exhibitions,
-                    UserId = data.Visitors.Id,
-                    UserName = data.Visitors.Name,
-                    UserSurname = data.Visitors.Surname,
-                    UserEmail = data.Visitors.Email,
-                    NumGuests = data.Visitors.NumGuests,
-                };
-                bookings.Add(singleBookingData);
             }
-            return new JsonResult(bookings)
-            {
-                ContentType = "application/json",
-                StatusCode = 200
-            };
-        }
+        
 
         [HttpPut]
         [Route("{exhibitionId:int}")]
         public IActionResult ConfirmBooking([FromBody] BookingSchema[] bookings, int exhibitionId)
         {
-            List<Booking> bookingList = [];
-            var existingBookings = _context.Bookings
-                .Where(b => b.ExibitionId == exhibitionId)
-                .DefaultIfEmpty();
-            if (existingBookings == null)
+            List<BookingData> bookingDto = [];
+            foreach (BookingSchema booking in bookings)
             {
-                return new JsonResult("Booking not found")
+                if (booking.ExhibitionId != exhibitionId)
                 {
-                    ContentType = "application/json",
-                    StatusCode = 404
-                };
-            }
-            foreach (var booking in bookings)
-            {
-                var bookingToConfirm = new Booking
+                    return new JsonResult("Exhibition ID mismatch")
+                    {
+                        ContentType = "application/json",
+                        StatusCode = 400
+                    };
+                }
+                var existingBookings = _context.Bookings
+                .Where(b => b.ExibitionId == exhibitionId && b.UserId == booking.UserId)
+                .FirstOrDefault();
+                if (existingBookings == null)
                 {
-                    Id = booking.BookingId,
-                    UserId = booking.UserId,
-                    NoOfTickets = booking.NoOfGuests,
-                    ExibitionId = booking.ExhibitionId,
-                    IsConfirmed = booking.IsConfirmed,
-                    IsDeleted = booking.IsDeleted
+                    return new JsonResult("Booking not found")
+                    {
+                        ContentType = "application/json",
+                        StatusCode = 404
+                    };
+                }
+                else
+                {
+                    existingBookings.IsConfirmed = booking.IsConfirmed;
+                    existingBookings.IsDeleted = booking.IsDeleted;
+                }
+                var singleBookingData = new BookingData
+                {
+                    Id = existingBookings.Id,
+                    UserId = existingBookings.UserId,
+                    NumGuests = existingBookings.NoOfTickets,
                 };
-                bookingList.Add(bookingToConfirm);
+                bookingDto.Add(singleBookingData);
             }
-            
-            _context.Bookings.UpdateRange(bookingList);
             try
             {
                 _context.SaveChanges();
-                return new JsonResult(bookingList)
+                return new JsonResult(bookingDto)
                 {
                     ContentType = "application/json",
                     StatusCode = 200
+                };
+            }
+            catch (ArgumentException ex)
+            {
+                return new JsonResult(ex.Message)
+                {
+                    ContentType = "application/json",
+                    StatusCode = 409
                 };
             }
             catch (Exception ex)
@@ -223,66 +196,181 @@ namespace ArtsyHubAPI.Controllers
         public IActionResult GetUserBookings(int userId)
         {
             List<BookingData> bookings = [];
-            dynamic existingBookings = (from b in _context.Bookings
-                                        join e in _context.Exhibitions
-                                        on b.ExibitionId equals e.Id
-                                        join u in _context.Users
-                                        on b.UserId equals u.Id
-                                        where u.Id == userId
-                                        && u.Role.Equals("Visitor")
-                                        && e.StartDateTime >= DateTime.Today
-                                        && e.EndDateTime <= DateTime.Now
-                                        select new
-                                        {
-                                            Bookings = b,
-                                            Exhibitions = e,
-                                            Visitors = u,
-                                        }).DefaultIfEmpty();
-            if (existingBookings == null)
+            dynamic existingBookings = _context.Bookings
+                .Join(_context.Exhibitions,
+                      b => b.ExibitionId,
+                      e => e.Id,
+                      (b, e) => new { Bookings = b, Exhibitions = e })
+                .Join(_context.Users,
+                      be => be.Bookings.UserId,
+                      u => u.Id,
+                      (be, u) => new { be.Bookings, be.Exhibitions, Visitors = u })
+                .Where(x => x.Visitors.Role.Equals("Visitor"))
+                .Where(x => x.Visitors.Id == userId)
+                .DefaultIfEmpty();
+            try
             {
-                return new JsonResult("No bookings found")
+                bool isNotNull = ((existingBookings.Exhibitions != null) && (existingBookings.Visitors != null) && (existingBookings.Bookings != null));
+                if (existingBookings == null)
+                {
+                    return new JsonResult("No bookings found")
+                    {
+                        ContentType = "application/json",
+                        StatusCode = 403
+                    };
+                }
+                else if (!isNotNull)
+                {
+                    return new JsonResult("No bookings found")
+                    {
+                        ContentType = "application/json",
+                        StatusCode = 409
+                    };
+                }
+                else
+                {
+                    foreach (var data in existingBookings)
+                    {
+                        var singleBookingData = new BookingData
+                        {
+                            Id = data.Bookings.Id,
+                            UserId = data.Bookings.UserId,
+                            UserName = data.Visitors.Name,
+                            UserSurname = data.Visitors.Surname,
+                            UserEmail = data.Visitors.Email,
+                            NumGuests = data.Bookings.NumGuests,
+                        };
+                        bookings.Add(singleBookingData);
+                    }
+                    return new JsonResult(bookings)
+                    {
+                        ContentType = "application/json",
+                        StatusCode = 200
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.GetBaseException().Message);
+                return new JsonResult("Could not retrieve bookings")
                 {
                     ContentType = "application/json",
                     StatusCode = 400
                 };
             }
-            foreach (var data in existingBookings)
+        }
+
+        [HttpGet]
+        [Route("Insights")]
+        public IActionResult CountAttendance()
+        {
+            List<BookingAnalysis> bookingAnalyses = [];
+            dynamic records = _context.Bookings
+                .Join(_context.Guests,
+                b => b.Id,
+                g => g.BookingId,
+                (b, g) => new { Bookings = b, Guests = g })
+                .Join(_context.Exhibitions,
+                bg => bg.Bookings.ExibitionId,
+                e => e.Id,
+                (bg, e) => new { TotalBookings = bg, Exhibitions = e })
+                .Where(bge => bge.TotalBookings.Guests.HasAttended || bge.TotalBookings.Bookings.IsConfirmed)
+                .GroupBy(bge => bge.Exhibitions.StartDateTime)
+                .Select(bge => new { ExhibitionDate = bge.Key, TotalAttendance = bge.Count(bg => bg.TotalBookings.Bookings.IsConfirmed
+                || bg.TotalBookings.Guests.HasAttended) })
+                .DefaultIfEmpty();
+            if (records == null)
             {
-                var exhibitions = new ExhibitionData
+                return new JsonResult("No attendance Recorded")
                 {
-                    Id = data.Exhibitions.Id,
-                    Name = data.Exhibitions.Name,
-                    Category = data.Exhibitions.Category,
-                    StartDateTime = data.Exhibitions.StartDateTime,
-                    EndDateTime = data.Exhibitions.EndDateTime,
+                    ContentType = "application/json",
+                    StatusCode = 400
                 };
-                var singleBookingData = new BookingData
-                {
-                    //Id = data.Bookings.Id,
-                    Exhibition = exhibitions,
-                    //UserId = data.Visitors.Id,
-                    UserName = data.Visitors.Name,
-                    UserSurname = data.Visitors.Surname,
-                    UserEmail = data.Visitors.Email,
-                    NumGuests = data.Visitors.NumGuests,
-                };
-                bookings.Add(singleBookingData);
             }
-            return new JsonResult(bookings)
+            else
             {
-                ContentType = "application/json",
-                StatusCode = 200
-            };
+                foreach (var record in records)
+                {
+                    var analysis = new BookingAnalysis
+                    {
+                        ExhibitionDate = record.ExhibitionDate,
+                        TotalAttendance = record.TotalAttendance
+                    };
+                    bookingAnalyses.Add(analysis);
+                }
+                return new JsonResult(bookingAnalyses)
+                {
+                    ContentType = "application/json",
+                    StatusCode = 200
+                };
+            }
+        }
+
+        [HttpPut]
+        public IActionResult UpdateBooking(BookingSchema[] bookings)
+        {
+            List<Booking> updatedBookings = [];
+            foreach (BookingSchema booking in bookings)
+            {
+                var currentBooking = _context.Bookings.Find(booking.BookingId);
+                if (currentBooking != null) {
+                    var updateBooking = new Booking
+                    {
+                        Id = currentBooking.Id,
+                        UserId = currentBooking.UserId,
+                        NoOfTickets = currentBooking.NoOfTickets,
+                        IsConfirmed = booking.IsConfirmed,
+                        IsDeleted = booking.IsDeleted
+                    };
+                    updatedBookings.Add(updateBooking);
+                }
+                else
+                {
+                    throw new ArgumentException("Booking does not exist");
+                }
+            }
+            _context.Bookings.UpdateRange(updatedBookings);
+            try
+            {
+                _context.SaveChanges();
+                return new JsonResult(updatedBookings)
+                {
+                    ContentType = "application/json",
+                    StatusCode = 200
+                };
+            }
+            catch (ArgumentException ex)
+            {
+                return new JsonResult(ex.Message)
+                {
+                    ContentType = "application/json",
+                    StatusCode = 409
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.GetBaseException().Message);
+                return new JsonResult("Could not update booking")
+                {
+                    ContentType = "application/json",
+                    StatusCode = 400
+                };
+            }
         }
     }
-
+}
+    public class BookingAnalysis
+{
+    public DateTime ExhibitionDate { get; set; }
+    public int TotalAttendance { get; set; }
+}
     public class BookingSchema
     {
         public int UserId { get; set; }
         public int ExhibitionId { get; set; }
         public bool IsConfirmed { get; set; }
         public bool IsDeleted { get; set; }
-        public int BookingId { get; set; }
+        public int? BookingId { get; set; }
         public int NoOfGuests { get; set; }
     }
-}
+

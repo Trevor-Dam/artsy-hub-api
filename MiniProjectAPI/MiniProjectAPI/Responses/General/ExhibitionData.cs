@@ -7,6 +7,5 @@
         public string Category { get; set; }
         public DateTime StartDateTime { get; set; }
         public DateTime EndDateTime { get; set; }
-        
     }
 }

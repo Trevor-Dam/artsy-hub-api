@@ -137,7 +137,7 @@ namespace ArtsyHubAPI.Controllers
                         _context.Add(newArtPiece);
 
                         _context.SaveChanges();
-                        ResponseData.Data = new ArtPieceResponse
+                        ResponseData.Data = new ArtPieceData
                         {
                             ArtistId = newArtPiece.ArtistsId,
                             Name = newArtPiece.Name,
@@ -146,7 +146,7 @@ namespace ArtsyHubAPI.Controllers
                             Type = newArtPiece.Type,
                             Description = newArtPiece.Description,
                             Id = newArtPiece.Id,
-                            ArtUrl = GetArtImageUrl(newArtPiece.ArtFile),
+                            ArtUrl = newArtPiece.ArtFile,
                             Value = newArtPiece.Value.ToString("## ### ###.##"),
                         };
                         return new JsonResult(ResponseData.Data)
@@ -202,7 +202,7 @@ namespace ArtsyHubAPI.Controllers
                                      ArtistName = ar.Name,
                                      ArtistSurname = ar.Surname,
                                  }).DefaultIfEmpty();
-            List<ArtPieceResponse> artPiecesList = [];
+            List<ArtPieceData> artPiecesList = [];
 
             if (artPieces == null)
             {
@@ -217,7 +217,7 @@ namespace ArtsyHubAPI.Controllers
                 foreach(var artPiece in artPieces)
                 {
                     //var connectedArtist = await FindArtistLinkedToPiece(artPiece.ArtistsId);
-                    artPiecesList.Add(new ArtPieceResponse
+                    artPiecesList.Add(new ArtPieceData
                     {
                         ArtistId = artPiece.ArtPieces.ArtistsId,
                         Name = artPiece.ArtPieces.Name,
@@ -226,7 +226,7 @@ namespace ArtsyHubAPI.Controllers
                         Type = artPiece.ArtPieces.Type,
                         Description = artPiece.ArtPieces.Description,
                         Id = artPiece.ArtPieces.Id,
-                        ArtUrl = GetArtImageUrl(artPiece.ArtPieces.ArtFile),
+                        ArtUrl = artPiece.ArtPieces.ArtFile,
                         Value = artPiece.ArtPieces.Value.ToString("## ### ###.##"),
                     });
                 }
@@ -242,7 +242,7 @@ namespace ArtsyHubAPI.Controllers
         [Route("{artistId}")]
         public IActionResult GetArtPieceByArtist(int artistId)
         {
-            List<ArtPieceResponse> artPiecesByArtist = [];
+            List<ArtPieceData> artPiecesByArtist = [];
             dynamic artistsArtPieces = (from a in _context.ArtPieces
                                         join ar in _context.Artists
                                         on a.ArtistsId equals ar.Id
@@ -265,11 +265,11 @@ namespace ArtsyHubAPI.Controllers
             }
             else
             {
-                List<ArtPieceResponse> artPieces = [];
+                List<ArtPieceData> artPieces = [];
                 foreach (var artPiece in artistsArtPieces)
                 {
                     
-                    artPiecesByArtist.Add(new ArtPieceResponse
+                    artPiecesByArtist.Add(new ArtPieceData
                     {
                         ArtistId = artPiece.ArtPieces.ArtistsId,
                         Name = artPiece.ArtPieces.Name,
@@ -278,7 +278,7 @@ namespace ArtsyHubAPI.Controllers
                         Type = artPiece.ArtPieces.Type,
                         Description = artPiece.ArtPieces.Description,
                         Id = artPiece.ArtPieces.Id,
-                        ArtUrl = GetArtImageUrl(artPiece.ArtPieces.ArtFile),
+                        ArtUrl = artPiece.ArtPieces.ArtFile,
                         Value = artPiece.ArtPieces.Value.ToString("## ### ###.##"),
 
                     });
@@ -339,10 +339,11 @@ namespace ArtsyHubAPI.Controllers
         }
 
         [HttpGet]
-        public IActionResult GetArtPieceByType([FromQuery] string? category)
+        [Route("{category:required}")]
+        public IActionResult GetArtPieceByType(string category)
         {
             dynamic pieces;
-            List<ArtPieceResponse> artPieceData = [];
+            List<ArtPieceData> artPieceData = [];
             if (category == null)
             {
                 pieces = (from ap in _context.ArtPieces
@@ -379,7 +380,7 @@ namespace ArtsyHubAPI.Controllers
             }
             foreach (var artPiece in pieces)
             {
-                var singleData = new ArtPieceResponse
+                var singleData = new ArtPieceData
                 {
                     ArtistId = artPiece.ArtPieces.ArtistsId,
                     Name = artPiece.ArtPieces.Name,
@@ -388,7 +389,7 @@ namespace ArtsyHubAPI.Controllers
                     Type = artPiece.ArtPieces.Type,
                     Description = artPiece.ArtPieces.Description,
                     Id = artPiece.ArtPieces.Id,
-                    ArtUrl = GetArtImageUrl(artPiece.ArtPieces.ArtFile),
+                    ArtUrl = artPiece.ArtPieces.ArtFile,
                     Value = artPiece.ArtPieces.Value.ToString("## ### ###.##"),
                 };
                 artPieceData.Add(singleData);
@@ -414,10 +415,7 @@ namespace ArtsyHubAPI.Controllers
             }
         }
 
-        private static string GetArtImageUrl(string fileName)
-        {
-            return $"https://trevordam-001-site1.ktempurl.com/{fileName}";
-        }
+        
 
         private bool UserIsAdmin()
         {
@@ -435,16 +433,4 @@ namespace ArtsyHubAPI.Controllers
 
 
 
-public class ArtPieceResponse
-{
-    public int Id { get; set; }
-    public string Name { set; get; }
-    public string Description { set; get; }
-    public string Type { set; get; }
-    public int ArtistId { get; set; }
-    public string ArtistName { set; get; }
-    public string ArtistSurname { set; get; }
-    public string ArtUrl { set; get; }
-    public bool IsAvailable { get; set; }
-    public string Value { get; set; }
-}
+

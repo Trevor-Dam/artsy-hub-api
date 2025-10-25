@@ -27,8 +27,16 @@ namespace ArtsyHubAPI.Controllers
         {
             List<ExhibitionData> exibitions = [];
             dynamic currentExhibitions = (from ex in _context.Exhibitions
+                                          join d in _context.Displays
+                                          on ex.Id equals d.ExibitionID
+                                          join ap in _context.ArtPieces
+                                          on d.ArtPieceID equals ap.Id
                                           orderby ex.StartDateTime
-                                          select ex).DefaultIfEmpty();
+                                          select new
+                                          {
+                                              Exhibitions = ex,
+                                              ArtPieces = ap,
+                                          }).DefaultIfEmpty();
 
             if (currentExhibitions == null)
             {
@@ -42,17 +50,18 @@ namespace ArtsyHubAPI.Controllers
             {
                 foreach (var ex in currentExhibitions)
                 {
+                    
                     var singleExhibition = new ExhibitionData
                     {
-                        Category = ex.Category,
-                        EndDateTime = ex.EndDateTime,
-                        Id = ex.Id,
-                        Name = ex.Name,
-                        StartDateTime = ex.StartDateTime
+                        Category = ex.Exhibitions.Category,
+                        EndDateTime = ex.Exhibitions.EndDateTime,
+                        Id = ex.Exhibitions.Id,
+                        Name = ex.Exhibitions.Name,
+                        StartDateTime = ex.Exhibitions.StartDateTime,
                     };
                     exibitions.Add(singleExhibition);
                 }
-                }
+
                 ResponseData.Data = exibitions;
                 return new JsonResult(ResponseData.Data)
                 {
@@ -60,6 +69,7 @@ namespace ArtsyHubAPI.Controllers
                     StatusCode = 200
                 };
             }
+        }
 
         [HttpPost]
         public IActionResult CreateExibition([FromBody] ExhibitionSchema exhibition)
@@ -102,6 +112,48 @@ namespace ArtsyHubAPI.Controllers
                 {
                     ContentType = "application/json",
                     StatusCode = 400
+                };
+            }
+        }
+
+        [HttpGet]
+        [Route("{id:int}")]
+        public IActionResult GetExibition(int id)
+        {
+            var exibition = (from ex in _context.Exhibitions
+                                 join d in _context.Displays
+                                 on ex.Id equals d.ExibitionID
+                                 join ap in _context.ArtPieces
+                                 on d.ArtPieceID equals ap.Id
+                                 where ex.Id == id
+                                 select new
+                                 {
+                                     Exhibitions = ex,
+                                     ArtPieces = ap,
+                                 }).FirstOrDefault();
+            if (exibition == null)
+            {
+                return new JsonResult("Exibition Not Found")
+                {
+                    ContentType = "application/json",
+                    StatusCode = 404
+                };
+            }
+            else
+            {
+                var singleExhibition = new ExhibitionData
+                {
+                    Category = exibition.Exhibitions.Category,
+                    EndDateTime = exibition.Exhibitions.EndDateTime,
+                    Id = exibition.Exhibitions.Id,
+                    Name = exibition.Exhibitions.Name,
+                    StartDateTime = exibition.Exhibitions.StartDateTime,
+                };
+                ResponseData.Data = singleExhibition;
+                return new JsonResult(ResponseData.Data)
+                {
+                    ContentType = "application/json",
+                    StatusCode = 200
                 };
             }
         }

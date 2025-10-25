@@ -22,6 +22,7 @@ namespace ArtsyHubAPI.Controllers
         private readonly ProjectDataContext _context = context;
 
         [HttpPost]
+        [Consumes("application/json")]
         public IActionResult AddGuest([FromBody] GuestSchema[] guests)
         {
             List<Guest> guestList = [];
@@ -68,12 +69,13 @@ namespace ArtsyHubAPI.Controllers
             }
         }
         [HttpGet]
-        [Route("{bookingId:int}")]
-        public IActionResult GetGuestsAddedToBooking(int bookingId)
+        [Route("{exhibitionId:int}")]
+        public IActionResult GetGuestsAddedToBooking(int exhibitionId)
         {
             List<GuestData> guestList = [];
             dynamic guests = (from g in _context.Guests
-                              where g.BookingId == bookingId
+                              join b in _context.Bookings
+                              on g.BookingId equals b.Id
                               select g).DefaultIfEmpty();
             if (guests == null)
             {
@@ -83,7 +85,7 @@ namespace ArtsyHubAPI.Controllers
                     StatusCode = 400
                 };
             }
-            foreach (Guest guest in guests)
+            foreach (var guest in guests)
             {
                 var singleGuest = new GuestData
                 {
@@ -100,14 +102,61 @@ namespace ArtsyHubAPI.Controllers
                 StatusCode = 200
             };
         }
+
+        [HttpPut]
+        [Consumes("application/json")]
+        public IActionResult UpdateGuestAttendance([FromBody] GuestSchema[] guests)
+        {
+            List<Guest> guestList = [];
+            foreach (GuestSchema guest in guests)
+            {
+                var existingGuest = _context.Guests.Find(guest.Id);
+                if (existingGuest != null)
+                {
+                    existingGuest.HasAttended = guest.HasAttended;
+                }
+                else
+                {
+                    throw new ArgumentException("Could not update guest attendance");
+                }
+            }
+            try
+            {
+                _context.SaveChanges();
+                return new JsonResult(guestList)
+                {
+                    ContentType = "application/json",
+                    StatusCode = 200
+                };
+            }
+            catch (ArgumentException ex)
+            {
+                return new JsonResult(ex.Message)
+                {
+                    ContentType = "application/json",
+                    StatusCode = 400
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.GetBaseException().Message);
+                return new JsonResult("Could not update guest attendance")
+                {
+                    ContentType = "application/json",
+                    StatusCode = 403
+                };
+            }
+        }
     }
 
     public class GuestSchema
     {
+        public int Id { get; set; }
         public string Name { get; set; }
         public string Surname { get; set; }
         public string Email { get; set; }
         public int UserId { get; set; }
         public int BookingId { get; set; }
-    }
+        public bool HasAttended { get; set; } = false;
+        }
 }
